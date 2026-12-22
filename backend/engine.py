@@ -1,0 +1,218 @@
+"""AURUM AI engine: data -> analysis -> signal -> monitor -> Telegram. `python engine.py [backtest]`"""
+import os, sys, time, requests
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
+
+SEC = {"M5": 300, "M15": 900, "M30": 1800, "H1": 3600, "H4": 14400, "D1": 86400}
+iso = lambda t: datetime.fromtimestamp(t, timezone.utc).isoformat()
+
+def fetch(interval, sec):
+    r = requests.get("https://api.twelvedata.com/time_series", timeout=30, params={
+        "symbol": "XAU/USD", "interval": interval, "outputsize": 5000, "timezone": "UTC",
+        "apikey": os.environ["TWELVE_DATA_KEY"]}).json()
+    if "values" not in r: raise RuntimeError("Twelve Data: " + str(r.get("message")))
+    out = []
+    for v in reversed(r["values"]):
+        t = int(datetime.fromisoformat(v["datetime"]).replace(tzinfo=timezone.utc).timestamp())
+        c = {"time": t, **{k: float(v[k]) for k in ("open", "high", "low", "close")}}
+        if t + sec <= time.time() and c["low"] > 0 and c["low"] <= min(c["open"], c["close"]) <= max(c["open"], c["close"]) <= c["high"]:
+            out.append(c)  # completed, valid candles only
+    return out
+
+def resample(bars, sec, now):
+    out = []
+    for b in bars:
+        t = b["time"] - b["time"] % sec
+        if out and out[-1]["time"] == t:
+            o = out[-1]; o["high"] = max(o["high"], b["high"]); o["low"] = min(o["low"], b["low"]); o["close"] = b["close"]
+        else: out.append({**b, "time": t})
+    return [x for x in out if x["time"] + sec <= now]
+
+def ema(x, n):
+    out = [x[0]]
+    for v in x[1:]: out.append(out[-1] + (v - out[-1]) * 2 / (n + 1))
+    return out
+
+def view(b, now):
+    c = [x["close"] for x in b]; last = b[-1]; prev = b[-2]; price = c[-1]
+    e20, e50, e200 = (ema(c, n)[-1] for n in (20, 50, 200))
+    d = [c[i] - c[i-1] for i in range(1, len(c))]
+    gain = loss = 0
+    for i, x in enumerate(d):  # Wilder RSI 14
+        k = min(i + 1, 14); gain += (max(x, 0) - gain) / k; loss += (max(-x, 0) - loss) / k
+    rsi = 100 * gain / (gain + loss) if gain + loss else 50
+    line = [a - z for a, z in zip(ema(c, 12), ema(c, 26))]; macd = line[-1] - ema(line, 9)[-1]
+    tr = [max(b[i]["high"] - b[i]["low"], abs(b[i]["high"] - c[i-1]), abs(b[i]["low"] - c[i-1])) for i in range(1, len(b))]
+    atr = sum(tr[-14:]) / 14
+    mean = sum(c[-20:]) / 20; sd = (sum((v - mean) ** 2 for v in c[-20:]) / 20) ** .5
+    hi = [x["high"] for x in b]; lo = [x["low"] for x in b]
+    sh = [hi[i] for i in range(2, len(b)-2) if hi[i] == max(hi[i-2:i+3])][-2:]
+    sl = [lo[i] for i in range(2, len(b)-2) if lo[i] == min(lo[i-2:i+3])][-2:]
+    up = len(sh) == 2 and len(sl) == 2 and sh[1] > sh[0] and sl[1] > sl[0]
+    down = len(sh) == 2 and len(sl) == 2 and sh[1] < sh[0] and sl[1] < sl[0]
+    bos = 1 if sh and price > sh[-1] else -1 if sl and price < sl[-1] else 0
+    trend = 1 if e50 > e200 and price > e50 else -1 if e50 < e200 and price < e50 else 0
+    top, bot = max(hi[-50:]), min(lo[-50:])
+    sweep, fvg, pa = 0, 0, {}
+    for x in b[-6:]:
+        if sl and x["low"] < sl[-1] < x["close"]: sweep = 1
+        if sh and x["high"] > sh[-1] > x["close"]: sweep = -1
+    for i in range(len(b)-12, len(b)):  # price retesting a fair value gap
+        if lo[i] > hi[i-2] and hi[i-2] <= price <= lo[i] + .2 * atr: fvg = 1
+        if hi[i] < lo[i-2] and hi[i] - .2 * atr <= price <= lo[i-2]: fvg = -1
+    o, h, l = last["open"], last["high"], last["low"]; body = abs(price - o); rng = h - l or 1e-9
+    for s in (1, -1):
+        engulf = (price-o)*s > 0 and (prev["close"]-prev["open"])*s < 0 and body > abs(prev["close"]-prev["open"])
+        pin = (min(o, price) - l if s > 0 else h - max(o, price)) > .6 * rng
+        strong = (price-o)*s > 0 and body > .7 * rng and body > .5 * atr
+        brk = price > prev["high"] if s > 0 else price < prev["low"]
+        pa[s] = [n for n, ok in (("engulfing", engulf), ("pin bar", pin), ("strong candle", strong), ("breakout", brk)) if ok]
+    bias = "Bullish" if trend > 0 else "Bearish" if trend < 0 else "Neutral"
+    return dict(t=trend, up=up, down=down, bos=bos, sweep=sweep, fvg=fvg, pa=pa, atr=atr, e20=e20, price=price,
+        swl=sl[-1] if sl else bot, swh=sh[-1] if sh else top, pos=(price-bot)/((top-bot) or 1), range=rng,
+        ui=dict(bias=bias, trend="Sideways" if not trend else bias + " trend",
+            ema="20>50>200" if e20 > e50 > e200 else "20<50<200" if e20 < e50 < e200 else "Mixed",
+            structure=("HH/HL" if up else "LH/LL" if down else "Range") + (", BOS up" if bos > 0 else ", BOS down" if bos < 0 else "")
+                + (", CHoCH" if (up and bos < 0) or (down and bos > 0) else ""),
+            momentum=f"RSI {rsi:.0f}, MACD {macd:+.2f}, ATR {atr:.2f}, BB {(price-mean)/(2*sd or 1):+.1f}",
+            support=sl[-1] if sl else bot, resistance=sh[-1] if sh else top, analysedAt=iso(now)))
+
+def session(now):
+    hour = lambda z: datetime.fromtimestamp(now, ZoneInfo(z)).hour
+    l, n = hour("Europe/London"), hour("America/New_York")
+    s = [name for name, h in (("London", l), ("New York", n)) if 8 <= h < 17]
+    return (" + ".join(s) or "Off session") + (" (kill zone)" if 7 <= l < 10 or 7 <= n < 10 else "")
+
+def analyze(m5, m15, cfg, now):
+    tfs = {"M5": m5, "M15": m15, **{k: resample(m15, SEC[k], now) for k in ("M30", "H1", "H4")}}
+    if any(len(b) < 60 for b in tfs.values()): raise RuntimeError("Not enough candles")
+    v = {k: view(b, now) for k, b in tfs.items()}
+    s = v["H4"]["t"]; side = "BUY" if s > 0 else "SELL"
+    out = dict(direction="WAIT", score=0, signal=None, note="H4 has no clear direction", frames={k: x["ui"] for k, x in v.items()})
+    if not s: return out
+    h1, m30, a, e = v["H1"], v["M30"], v["M15"], v["M5"]
+    ok1 = (h1["up"] if s > 0 else h1["down"]) or h1["bos"] == s
+    ok30 = m30["sweep"] == s or (m30["pos"] < .5 if s > 0 else m30["pos"] > .5)
+    setup = "Liquidity sweep" if a["sweep"] == s else "FVG retest" if a["fvg"] == s else "Break of structure" if a["bos"] == s else None
+    ok5 = bool(e["pa"][s]) and (e["price"] - e["e20"]) * s > 0
+    score = 20 + 20*ok1 + 15*ok30 + 25*bool(setup) + 20*ok5
+    missing = [n for n, ok in (("H1 structure", ok1), ("M15 setup", setup), ("M5 confirmation", ok5)) if not ok]
+    out.update(score=score, note="Waiting for " + ", ".join(missing) if missing else "Score below threshold")
+    if missing or score < cfg["threshold"]: return out
+    if e["range"] > 3 * e["atr"]: out["note"] = "Abnormal volatility"; return out
+    entry, atr = e["price"], a["atr"]
+    stop = (a["swl"] if s > 0 else a["swh"]) - s * .2 * atr
+    risk = max((entry - stop) * s, cfg["sl_atr"] * atr)
+    rr = max(cfg["min_rr"], 2)
+    room = (v["H4"]["swh" if s > 0 else "swl"] - entry) * s
+    if risk > 4 * atr or 0 < room < risk * rr: out["note"] = "Poor risk to reward"; return out
+    p = lambda x: round(x, 2)
+    reason = f"{setup} | H4 {side.lower()} bias, H1 structure aligned, M30 {'confirms' if ok30 else 'neutral'}, M5 {', '.join(e['pa'][s])}. {session(now)}."
+    out.update(direction=side, note=reason, signal=dict(direction=side, entry=p(entry), sl=p(entry - s*risk),
+        tp1=p(entry + s*risk*rr), tp2=p(entry + s*risk*(rr+1)), tp3=p(entry + s*risk*(rr+2)), rr=rr, score=score, reason=reason,
+        candle_time=m5[-1]["time"], dedupe_key=f"{side}-{m15[-1]['time']}", created_at=iso(now), expires_at=iso(now + cfg["expiry_hours"]*3600)))
+    return out
+
+def evaluate(g, m5, cfg, now):
+    """Returns (status, targets_hit, result_in_R). Each target closes one third; the stop stays."""
+    s = 1 if g["direction"] == "BUY" else -1
+    risk = abs(g["entry"] - g["sl"]); end = datetime.fromisoformat(g["expires_at"]).timestamp()
+    gains, hit, last = [abs(g[f"tp{i}"] - g["entry"]) / risk for i in (1, 2, 3)], 0, g["entry"]
+    total = lambda rest: round(sum(gains[:hit])/3 + (3-hit)/3*rest - cfg["spread"]/risk, 2)
+    for b in m5:
+        if b["time"] <= g["candle_time"] or b["time"] >= end: continue
+        best, worst = (b["high"], b["low"]) if s > 0 else (b["low"], b["high"])
+        level = sum((best - g[f"tp{i}"]) * s >= 0 for i in (1, 2, 3))
+        stopped = (worst - g["sl"]) * s <= 0
+        if stopped and level > hit: return "ambiguous", hit, None
+        if stopped: return "sl", hit, total(-1)
+        hit, last = max(hit, level), b["close"]
+        if hit == 3: return "tp3", 3, total(0)
+    if now >= end: return "expired", hit, total((last - g["entry"]) * s / risk)
+    return "active", hit, None
+
+def db(method, path, body=None, prefer="return=representation"):
+    k = os.environ["SUPABASE_SERVICE_KEY"]
+    r = requests.request(method, os.environ["SUPABASE_URL"] + "/rest/v1/" + path, json=body, timeout=30,
+        headers={"apikey": k, "Authorization": "Bearer " + k, "Prefer": prefer})
+    r.raise_for_status()
+    return r.json() if r.text else []
+
+def telegram(text):
+    token = os.environ.get("TELEGRAM_TOKEN")
+    cfg = db("GET", "telegram_settings?id=eq.1")[0]
+    if not token or not cfg["enabled"]: return
+    api = f"https://api.telegram.org/bot{token}/"
+    try:
+        chat = cfg["chat_id"]
+        if not chat:  # learned from the first /start sent to the bot
+            msgs = [u["message"] for u in requests.get(api + "getUpdates", timeout=20).json().get("result", []) if "message" in u]
+            if not msgs: return
+            chat = str(msgs[0]["chat"]["id"]); db("PATCH", "telegram_settings?id=eq.1", {"chat_id": chat})
+        requests.post(api + "sendMessage", json={"chat_id": chat, "text": text}, timeout=20).raise_for_status()
+    except Exception as ex:  # never print the URL: it holds the token
+        print("Telegram failed:", type(ex).__name__)
+
+def run():
+    cfg = db("GET", "user_settings?id=eq.1")[0]["data"]
+    m5, m15 = fetch("5min", 300), fetch("15min", 900); now = time.time()
+    if now - m5[-1]["time"] > 1200: print("Stale data or market closed: suspended"); return
+    a = analyze(m5, m15, cfg, now)
+    days = resample(m15, 86400, now); price = m5[-1]["close"]; prev = days[-1]["close"]
+    market = dict(price=price, prevClose=prev, change=price-prev, changePct=(price-prev)/prev*100, session=session(now),
+        source="Twelve Data", updatedAt=iso(m5[-1]["time"] + 300), connected=True,
+        pdh=days[-1]["high"], pdl=days[-1]["low"])
+    rows = [{"tf": k, "updated_at": iso(now), "candles": (m5 if k == "M5" else m15 if k == "M15" else resample(m15, SEC[k], now))[-500:]} for k in SEC]
+    db("POST", "market_candles", rows, "resolution=merge-duplicates,return=minimal")
+    db("POST", "market_analysis", {"direction": a["direction"], "score": a["score"], "price": price,
+        "data": {"market": market, "frames": a["frames"], "note": a["note"]}}, "return=minimal")
+    open_signals = db("GET", "trading_signals?status=eq.active")
+    for g in open_signals:
+        status, hit, r = evaluate(g, m5, cfg, now)
+        h1 = a["frames"]["H1"]["bias"]
+        if status == "active" and h1 == ("Bearish" if g["direction"] == "BUY" else "Bullish"):
+            s = 1 if g["direction"] == "BUY" else -1; risk = abs(g["entry"] - g["sl"])
+            done = sum(abs(g[f"tp{i}"] - g["entry"]) / risk for i in range(1, hit+1)) / 3
+            status, r = "invalidated", round(done + (3-hit)/3*(price-g["entry"])*s/risk - cfg["spread"]/risk, 2)
+        if status == "active" and hit == g["tp_hit"]: continue
+        if status != "active":
+            db("POST", "signal_results", {"signal_id": g["id"], "outcome": status, "r": r}, "resolution=ignore-duplicates,return=minimal")
+        db("PATCH", "trading_signals?id=eq." + g["id"], {"status": status, "tp_hit": hit})
+        for i in range(g["tp_hit"] + 1, hit + 1): telegram(f"AURUM AI | {g['direction']} reached TP{i}: {g[f'tp{i}']}")
+        if status not in ("active", "tp3"): telegram(f"AURUM AI | {g['direction']} @ {g['entry']}: {status.upper()}")
+    g = a["signal"]
+    if g and cfg["auto"] and not db("GET", "trading_signals?status=eq.active&select=id"):
+        if db("POST", "trading_signals?on_conflict=dedupe_key", g, "resolution=ignore-duplicates,return=representation"):
+            f = a["frames"]
+            telegram(f"AURUM AI | XAUUSD SIGNAL\n\nSIGNAL: {g['direction']}\nENTRY: {g['entry']}\nSTOP LOSS: {g['sl']}\n"
+                f"TP1: {g['tp1']}\nTP2: {g['tp2']}\nTP3: {g['tp3']}\nRISK/REWARD: 1:{g['rr']}\nCONFLUENCE: {g['score']}/100\n"
+                + "".join(f"{k}: {f[k]['bias']}, {f[k]['structure']}\n" for k in ("H4", "H1", "M30", "M15", "M5"))
+                + f"\nANALYSIS:\n{g['reason']}\nTIME: {g['created_at']}")
+    print(a["direction"], a["score"], a["note"])
+
+def backtest(m5, m15, cfg):
+    results, free = [], 0
+    for i in range(1500, len(m5)):
+        now = m5[i]["time"] + 300
+        if now < free: continue
+        try: g = analyze(m5[max(0, i-599):i+1], [x for x in m15 if x["time"] + 900 <= now], cfg, now)["signal"]
+        except RuntimeError: continue
+        if not g: continue
+        status, hit, r = evaluate(g, m5[i+1:i+100], cfg, now + 10**8)
+        if r is not None: results.append(r)
+        free = now + cfg["expiry_hours"] * 3600
+    peak = total = dd = 0
+    for r in results: total += r; peak = max(peak, total); dd = max(dd, peak - total)
+    n = len(results)
+    print(f"Trades {n}, win rate {sum(r > 0 for r in results)/n*100 if n else 0:.1f}%, total {total:.2f}R, max drawdown {dd:.2f}R")
+
+if __name__ == "__main__":
+    if "backtest" in sys.argv:
+        backtest(fetch("5min", 300), fetch("15min", 900), dict(threshold=65, sl_atr=1.5, min_rr=2, expiry_hours=4, spread=.3))
+    else:
+        try: run()
+        except Exception as ex:
+            msg = str(ex).split(" for url")[0]
+            try: db("POST", "system_logs", {"level": "error", "message": msg[:500]}, "return=minimal")
+            except Exception: pass
+            sys.exit("Engine error: " + msg)

@@ -1,0 +1,24 @@
+"use client";
+import MarketOverview from "@/components/MarketOverview";
+import TimeframeGrid from "@/components/TimeframeGrid";
+import CurrentSignal from "@/components/CurrentSignal";
+import { useRows, local, fresh } from "@/lib/data";
+
+export default function Overview() {
+  const a = useRows("market_analysis?order=created_at.desc&limit=1");
+  const g = useRows("trading_signals?status=eq.active&order=created_at.desc&limit=1").rows[0];
+  const row = a.rows[0], connected = fresh(row?.created_at), d = row?.data;
+  const frames = d && Object.fromEntries(Object.entries<any>(d.frames).map(([k, v]) => [k, { ...v, analysedAt: local(v.analysedAt) }]));
+  return (
+    <div className="mx-auto max-w-7xl space-y-4">
+      <h1 className="text-2xl font-semibold">Overview</h1>
+      {a.error && <p role="alert" className="text-down">{a.error}</p>}
+      {row && !connected && <p role="alert" className="text-down">Data is stale (market closed or engine stopped). Signals are suspended.</p>}
+      <MarketOverview market={d && { ...d.market, connected, updatedAt: local(d.market.updatedAt) }} />
+      <CurrentSignal connected={connected} signal={g && { ...g, timeframe: "M15", confidence: g.score, createdAt: local(g.created_at),
+        expiresAt: local(g.expires_at), explanation: g.reason, invalidation: `Price reaches ${g.sl} or H1 turns against the signal` }} />
+      {connected && <p className="text-sm text-muted">Latest analysis: {d.note}</p>}
+      <TimeframeGrid data={frames} />
+    </div>
+  );
+}
