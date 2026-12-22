@@ -12,13 +12,16 @@ export default function Overview() {
   return (
     <div className="mx-auto max-w-7xl space-y-4">
       <h1 className="text-2xl font-semibold">Overview</h1>
-      <iframe title="Live XAUUSD" className="h-[420px] w-full border-0" src="https://s.tradingview.com/widgetembed/?symbol=OANDA%3AXAUUSD&interval=1&theme=dark&timezone=Asia%2FKuala_Lumpur" />
       {a.error && <p role="alert" className="text-down">{a.error}</p>}
       {row && !connected && <p role="alert" className="text-down">Data is stale (market closed or engine stopped). Signals are suspended.</p>}
       <MarketOverview market={d && { ...d.market, connected, updatedAt: local(d.market.updatedAt) }} />
-      <CurrentSignal connected={connected} signal={g && { ...g, timeframe: "M15", confidence: g.score, createdAt: local(g.created_at),
+      <CurrentSignal live={d?.market.price} connected={connected} signal={g && { ...g, timeframe: "M15", confidence: g.score, createdAt: local(g.created_at), tpHit: g.tp_hit,
         expiresAt: local(g.expires_at), explanation: g.reason, invalidation: `Price reaches ${g.sl} or H1 turns against the signal` }} />
       {connected && <p className="text-sm text-muted">Latest analysis: {d.note}</p>}
+      <section className="glass overflow-hidden p-2">
+        <iframe title="Live XAUUSD chart" className="h-[420px] w-full rounded-xl border-0"
+          src="https://s.tradingview.com/widgetembed/?symbol=OANDA%3AXAUUSD&interval=5&theme=dark&timezone=Asia%2FKuala_Lumpur" />
+      </section>
       <TimeframeGrid data={frames} />
     </div>
   );

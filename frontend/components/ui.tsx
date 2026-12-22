@@ -1,11 +1,11 @@
 export function Panel({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-sm border border-line bg-panel">
-      <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line px-4 py-3">
+    <section className="glass">
+      <header className="flex flex-wrap items-baseline justify-between gap-2 px-5 pt-4">
         <h2 className="text-sm font-semibold">{title}</h2>
         {note && <span className="text-xs text-muted">{note}</span>}
       </header>
-      <div className="p-4">{children}</div>
+      <div className="p-5">{children}</div>
     </section>
   );
 }

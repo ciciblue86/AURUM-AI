@@ -7,11 +7,12 @@ import { useRows, local, fresh } from "@/lib/data";
 function Chart() {
   const [tf, setTf] = useState("M15");
   const ref = useRef<HTMLDivElement>(null);
+  const rsiRef = useRef<HTMLDivElement>(null), macdRef = useRef<HTMLDivElement>(null), atrRef = useRef<HTMLDivElement>(null);
   const row = useRows(`market_candles?tf=eq.${tf}`).rows[0];
   const g = useRows("trading_signals?status=eq.active&limit=1").rows[0];
   useEffect(() => {
     if (!ref.current || !row) return;
-    const chart = createChart(ref.current, { autoSize: true, layout: { background: { type: ColorType.Solid, color: "#101827" }, textColor: "#8A94A8" },
+    const chart = createChart(ref.current, { autoSize: true, layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: "#8A94A8" },
       grid: { vertLines: { color: "#1F2A3D" }, horzLines: { color: "#1F2A3D" } }, timeScale: { timeVisible: true } });
     const candles = chart.addCandlestickSeries({ upColor: "#3FB68B", downColor: "#E0626B", borderVisible: false });
     candles.setData(row.candles);
@@ -26,16 +27,31 @@ function Chart() {
     const recent = row.candles.slice(-50);
     candles.createPriceLine({ price: Math.max(...recent.map((c: any) => c.high)), color: "#8A94A8", title: "Resistance" });
     candles.createPriceLine({ price: Math.min(...recent.map((c: any) => c.low)), color: "#8A94A8", title: "Support" });
-    return () => chart.remove();
+    const closes: number[] = row.candles.map((c: any) => c.close);
+    const ema = (x: number[], n: number) => { let e = x[0]; return x.map((v) => (e += (v - e) * 2 / (n + 1))); };
+    let up = 0, down = 0;
+    const rsi = closes.map((c, i) => { const d = i ? c - closes[i - 1] : 0, k = Math.min(i || 1, 14);
+      up += (Math.max(d, 0) - up) / k; down += (Math.max(-d, 0) - down) / k; return up + down ? (100 * up) / (up + down) : 50; });
+    const slow = ema(closes, 26), macd = ema(closes, 12).map((v, i) => v - slow[i]), signal = ema(macd, 9);
+    const atr = ema(row.candles.map((c: any, i: number) => i ? Math.max(c.high - c.low, Math.abs(c.high - closes[i - 1]), Math.abs(c.low - closes[i - 1])) : c.high - c.low), 27);
+    const subs = ([[rsiRef, [rsi], ["RSI 14"]], [macdRef, [macd, signal], ["MACD", "Signal"]], [atrRef, [atr], ["ATR 14"]]] as const).map(([el, lines, names]) => {
+      const c = createChart(el.current!, { autoSize: true, layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: "#8A94A8" },
+        grid: { vertLines: { visible: false }, horzLines: { visible: false } }, timeScale: { timeVisible: true } });
+      lines.forEach((l, j) => c.addLineSeries({ color: j ? "#6C9BD2" : "#D6AD60", lineWidth: 1, title: names[j] })
+        .setData(row.candles.map((k: any, i: number) => ({ time: k.time, value: l[i] }))));
+      return c;
+    });
+    return () => { chart.remove(); subs.forEach((c) => c.remove()); };
   }, [row?.updated_at, g?.id, tf]);
   return (
     <Panel title={`XAUUSD ${tf}`} note={row ? `Updated ${local(row.updated_at)}` : "No data yet"}>
       <div className="mb-3 flex gap-2">
         {["M5", "M15", "M30", "H1", "H4", "D1"].map((x) => (
-          <button key={x} onClick={() => setTf(x)} className={`border px-3 py-1 text-sm ${x === tf ? "border-gold text-gold" : "border-line text-muted"}`}>{x}</button>
+          <button key={x} onClick={() => setTf(x)} className={`rounded-lg border px-3 py-1 text-sm ${x === tf ? "border-gold text-gold" : "border-line text-muted"}`}>{x}</button>
         ))}
       </div>
       <div ref={ref} className="h-[60vh]" />
+      {[rsiRef, macdRef, atrRef].map((r, i) => <div key={i} ref={r} className="mt-2 h-32 border-t border-line" />)}
     </Panel>
   );
 }

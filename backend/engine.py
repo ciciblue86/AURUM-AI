@@ -82,7 +82,18 @@ def session(now):
     l, n = hour("Europe/London"), hour("America/New_York")
     s = [name for name, h in (("London", l), ("New York", n)) if 8 <= h < 17]
     return (" + ".join(s) or "Off session") + (" (kill zone)" if 7 <= l < 10 or 7 <= n < 10 else "")
-    
+
+def bep(b, s, atr):
+    """Break, pullback, entry: a close breaks the 20-candle level, price retests it and holds."""
+    for i in range(len(b) - 2, len(b) - 13, -1):
+        level = max(x["high"] for x in b[i-20:i]) if s > 0 else min(x["low"] for x in b[i-20:i])
+        if (b[i]["close"] - level) * s <= 0: continue
+        after = b[i+1:]
+        pulled = any(((x["low"] if s > 0 else x["high"]) - level) * s <= .3 * atr for x in after)
+        held = all((x["close"] - level) * s > -.3 * atr for x in after)
+        if pulled and held and (b[-1]["close"] - level) * s <= atr: return True
+    return False
+
 def bep(bars, s, atr):
     """Break (M15 close beyond the 20-bar level), pullback to it, level holds."""
     for i in range(len(bars) - 2, max(len(bars) - 17, 20), -1):
@@ -94,7 +105,7 @@ def bep(bars, s, atr):
         if (ext - level) * s <= .3 * atr and all((x["close"] - level) * s > -.3 * atr for x in after):
             return level, ext
     return None
-    
+
 def analyze(m5, m15, cfg, now):
     tfs = {"M5": m5, "M15": m15, **{k: resample(m15, SEC[k], now) for k in ("M30", "H1", "H4")}}
     if any(len(b) < 60 for b in tfs.values()): raise RuntimeError("Not enough candles")
@@ -117,7 +128,7 @@ def analyze(m5, m15, cfg, now):
     risk = max((entry - stop) * s, cfg["sl_atr"] * atr)
     rr = max(cfg["min_rr"], 2)
     room = (v["H4"]["swh" if s > 0 else "swl"] - entry) * s
-    if risk > 4 * atr or 0 < room < risk * rr: out["note"] = "Poor risk to reward"; return out
+    if risk > 4 * atr or 0 < room < 15: out["note"] = "Poor risk to reward"; return out
     p = lambda x: round(x, 2)
     reason = f"{setup} | H4 {side.lower()} bias, H1 structure aligned, M30 {'confirms' if ok30 else 'neutral'}, M5 {', '.join(e['pa'][s])}. {session(now)}."
     out.update(direction=side, note=reason, signal=dict(direction=side, entry=p(entry), sl=p(entry - s*risk),
@@ -135,9 +146,9 @@ def evaluate(g, m5, cfg, now):
         if b["time"] <= g["candle_time"] or b["time"] >= end: continue
         best, worst = (b["high"], b["low"]) if s > 0 else (b["low"], b["high"])
         level = sum((best - g[f"tp{i}"]) * s >= 0 for i in (1, 2, 3))
-        stopped = (worst - (g["entry"] if hit else g["sl"])) * s <= 0
+        stopped = (worst - g["sl"]) * s <= 0
         if stopped and level > hit: return "ambiguous", hit, None
-        if stopped: return ("bep", hit, total(0)) if hit else ("sl", hit, total(-1))
+        if stopped: return "sl", hit, total(-1)
         hit, last = max(hit, level), b["close"]
         if hit == 3: return "tp3", 3, total(0)
     if now >= end: return "expired", hit, total((last - g["entry"]) * s / risk)
