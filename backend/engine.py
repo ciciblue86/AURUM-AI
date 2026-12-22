@@ -82,7 +82,19 @@ def session(now):
     l, n = hour("Europe/London"), hour("America/New_York")
     s = [name for name, h in (("London", l), ("New York", n)) if 8 <= h < 17]
     return (" + ".join(s) or "Off session") + (" (kill zone)" if 7 <= l < 10 or 7 <= n < 10 else "")
-
+    
+def bep(bars, s, atr):
+    """Break (M15 close beyond the 20-bar level), pullback to it, level holds."""
+    for i in range(len(bars) - 2, max(len(bars) - 17, 20), -1):
+        before = bars[i-20:i]
+        level = max(x["high"] for x in before) if s > 0 else min(x["low"] for x in before)
+        if (bars[i]["close"] - level) * s <= .1 * atr or (bars[i-1]["close"] - level) * s > 0: continue
+        after = bars[i+1:]
+        ext = min(x["low"] for x in after) if s > 0 else max(x["high"] for x in after)
+        if (ext - level) * s <= .3 * atr and all((x["close"] - level) * s > -.3 * atr for x in after):
+            return level, ext
+    return None
+    
 def analyze(m5, m15, cfg, now):
     tfs = {"M5": m5, "M15": m15, **{k: resample(m15, SEC[k], now) for k in ("M30", "H1", "H4")}}
     if any(len(b) < 60 for b in tfs.values()): raise RuntimeError("Not enough candles")
@@ -93,7 +105,7 @@ def analyze(m5, m15, cfg, now):
     h1, m30, a, e = v["H1"], v["M30"], v["M15"], v["M5"]
     ok1 = (h1["up"] if s > 0 else h1["down"]) or h1["bos"] == s
     ok30 = m30["sweep"] == s or (m30["pos"] < .5 if s > 0 else m30["pos"] > .5)
-    setup = "Liquidity sweep" if a["sweep"] == s else "FVG retest" if a["fvg"] == s else "Break of structure" if a["bos"] == s else None
+    br = bep(m15, s, a["atr"]); setup = "Break pullback" if br and 0 < (e["price"] - br[0]) * s <= a["atr"] else None
     ok5 = bool(e["pa"][s]) and (e["price"] - e["e20"]) * s > 0
     score = 20 + 20*ok1 + 15*ok30 + 25*bool(setup) + 20*ok5
     missing = [n for n, ok in (("H1 structure", ok1), ("M15 setup", setup), ("M5 confirmation", ok5)) if not ok]
@@ -101,7 +113,7 @@ def analyze(m5, m15, cfg, now):
     if missing or score < cfg["threshold"]: return out
     if e["range"] > 3 * e["atr"]: out["note"] = "Abnormal volatility"; return out
     entry, atr = e["price"], a["atr"]
-    stop = (a["swl"] if s > 0 else a["swh"]) - s * .2 * atr
+    stop = br[1] - s * .2 * atr
     risk = max((entry - stop) * s, cfg["sl_atr"] * atr)
     rr = max(cfg["min_rr"], 2)
     room = (v["H4"]["swh" if s > 0 else "swl"] - entry) * s
