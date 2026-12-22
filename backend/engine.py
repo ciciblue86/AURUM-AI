@@ -116,7 +116,7 @@ def analyze(m5, m15, cfg, now):
     h1, m30, a, e = v["H1"], v["M30"], v["M15"], v["M5"]
     ok1 = (h1["up"] if s > 0 else h1["down"]) or h1["bos"] == s
     ok30 = m30["sweep"] == s or (m30["pos"] < .5 if s > 0 else m30["pos"] > .5)
-    br = bep(m15, s, a["atr"]); setup = "Break pullback" if br and 0 < (e["price"] - br[0]) * s <= a["atr"] else None
+    br = bep(m15, s, a["atr"]); setup = "Break pullback" if br and 0 < (e["price"] - br[0]) * s <= a["atr"] else "Liquidity sweep" if a["sweep"] == s else None
     ok5 = bool(e["pa"][s]) and (e["price"] - e["e20"]) * s > 0
     score = 20 + 20*ok1 + 15*ok30 + 25*bool(setup) + 20*ok5
     missing = [n for n, ok in (("H1 structure", ok1), ("M15 setup", setup), ("M5 confirmation", ok5)) if not ok]
@@ -124,7 +124,7 @@ def analyze(m5, m15, cfg, now):
     if missing or score < cfg["threshold"]: return out
     if e["range"] > 3 * e["atr"]: out["note"] = "Abnormal volatility"; return out
     entry, atr = e["price"], a["atr"]
-    stop = br[1] - s * .2 * atr
+    stop = (br[1] if setup == "Break pullback" else a["swl" if s > 0 else "swh"]) - s * .2 * atr
     risk = max((entry - stop) * s, cfg["sl_atr"] * atr)
     rr = max(cfg["min_rr"], 2)
     room = (v["H4"]["swh" if s > 0 else "swl"] - entry) * s
