@@ -109,7 +109,7 @@ def analyze(m5, m15, cfg, now):
     p = lambda x: round(x, 2)
     reason = f"{setup} | H4 {side.lower()} bias, H1 structure aligned, M30 {'confirms' if ok30 else 'neutral'}, M5 {', '.join(e['pa'][s])}. {session(now)}."
     out.update(direction=side, note=reason, signal=dict(direction=side, entry=p(entry), sl=p(entry - s*risk),
-        tp1=p(entry + s*risk*rr), tp2=p(entry + s*risk*(rr+1)), tp3=p(entry + s*risk*(rr+2)), rr=rr, score=score, reason=reason,
+        tp1=p(entry + s*6), tp2=p(entry + s*10), tp3=p(entry + s*15), rr=round(15/risk, 2), score=score, reason=reason,
         candle_time=m5[-1]["time"], dedupe_key=f"{side}-{m15[-1]['time']}", created_at=iso(now), expires_at=iso(now + cfg["expiry_hours"]*3600)))
     return out
 
