@@ -153,7 +153,30 @@ def telegram(text):
     except Exception as ex:  # never print the URL: it holds the token
         print("Telegram failed:", type(ex).__name__)
 
+def bot_sync():
+    """Link the owner's chat on the first /start and answer /start and /status."""
+    token = os.environ.get("TELEGRAM_TOKEN")
+    if not token: print("TELEGRAM_TOKEN secret is missing"); return
+    api = f"https://api.telegram.org/bot{token}/"
+    try:
+        res = requests.get(api + "getUpdates", timeout=20).json()
+        if not res.get("ok"): print("Telegram rejected the request:", res.get("description")); return
+        chat = db("GET", "telegram_settings?id=eq.1")[0]["chat_id"]
+        for u in res["result"]:
+            m = u.get("message") or {}; cmd = m.get("text", "").split("@")[0]; sender = str(m.get("chat", {}).get("id", ""))
+            if cmd == "/start" and not chat:
+                chat = sender; db("PATCH", "telegram_settings?id=eq.1", {"chat_id": chat})
+            if sender != chat or cmd not in ("/start", "/status"): continue
+            last = db("GET", "market_analysis?order=created_at.desc&limit=1")
+            text = "AURUM AI connected.\n" + (f"Latest: {last[0]['direction']} {last[0]['score']}/100 at {last[0]['price']}\n{last[0]['data']['note']}\nTime (UTC): {last[0]['created_at'][:16]}" if last else "No analysis yet.")
+            requests.post(api + "sendMessage", json={"chat_id": chat, "text": text}, timeout=20).raise_for_status()
+        if res["result"]:  # mark as read so replies are not repeated
+            requests.get(api + "getUpdates", params={"offset": res["result"][-1]["update_id"] + 1}, timeout=20)
+    except Exception as ex:
+        print("Telegram failed:", type(ex).__name__)
+
 def run():
+    bot_sync()
     cfg = db("GET", "user_settings?id=eq.1")[0]["data"]
     m5, m15 = fetch("5min", 300), fetch("15min", 900); now = time.time()
     if now - m5[-1]["time"] > 1200: print("Stale data or market closed: suspended"); return

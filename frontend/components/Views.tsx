@@ -27,7 +27,7 @@ function Chart() {
     candles.createPriceLine({ price: Math.max(...recent.map((c: any) => c.high)), color: "#8A94A8", title: "Resistance" });
     candles.createPriceLine({ price: Math.min(...recent.map((c: any) => c.low)), color: "#8A94A8", title: "Support" });
     return () => chart.remove();
-  }, [row, g]);
+  }, [row?.updated_at, g?.id, tf]);
   return (
     <Panel title={`XAUUSD ${tf}`} note={row ? `Updated ${local(row.updated_at)}` : "No data yet"}>
       <div className="mb-3 flex gap-2">
@@ -38,6 +38,19 @@ function Chart() {
       <div ref={ref} className="h-[60vh]" />
     </Panel>
   );
+}
+
+function LiveChart() {
+  return (
+    <Panel title="Live price" note="TradingView (OANDA feed, may differ slightly from signal prices)">
+      <iframe title="Live XAUUSD chart" className="h-[60vh] w-full border-0"
+        src="https://s.tradingview.com/widgetembed/?symbol=OANDA%3AXAUUSD&interval=5&theme=dark&timezone=Asia%2FKuala_Lumpur" />
+    </Panel>
+  );
+}
+
+function ChartPage() {
+  return <><LiveChart /><Chart /></>;
 }
 
 function History() {
@@ -94,5 +107,5 @@ function Settings() {
 }
 
 export const views: Record<string, [string, () => JSX.Element]> = {
-  chart: ["Chart", Chart], history: ["History", History], performance: ["Performance", Performance], settings: ["Settings", Settings],
+  chart: ["Chart", ChartPage], history: ["History", History], performance: ["Performance", Performance], settings: ["Settings", Settings],
 };

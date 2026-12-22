@@ -9,7 +9,7 @@ export default function CurrentSignal({ signal, connected }: { signal?: Signal; 
   return (
     <Panel title="Current signal" note={s ? `Expires ${s.expiresAt}` : "Suspended"}>
       <p className={`text-4xl font-semibold ${tone}`}>{s?.direction ?? "WAIT"}</p>
-      {!s && <p className="mt-2 text-sm text-muted">No market data is connected, so no signal is generated.</p>}
+      {!s && <p className="mt-2 text-sm text-muted">{connected ? "Market data is live. Waiting for all entry conditions; see the latest analysis below." : "No fresh market data, so no signal is generated."}</p>}
       <div className="mt-4 grid gap-6 md:grid-cols-2">
         <Rows rows={[["Entry", price(s?.entry)], ["Stop loss", price(s?.sl)], ["Take profit 1", price(s?.tp1)], ["Take profit 2", price(s?.tp2)], ["Take profit 3", price(s?.tp3)]]} />
         <Rows rows={[["Risk to reward", s ? `1:${s.rr}` : "—"], ["Setup timeframe", text(s?.timeframe)], ["Confluence score", s ? `${s.confidence}/100` : "—"], ["Generated", text(s?.createdAt)]]} />
