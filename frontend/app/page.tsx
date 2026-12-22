@@ -12,6 +12,7 @@ export default function Overview() {
   return (
     <div className="mx-auto max-w-7xl space-y-4">
       <h1 className="text-2xl font-semibold">Overview</h1>
+      <iframe title="Live XAUUSD" className="h-[420px] w-full border-0" src="https://s.tradingview.com/widgetembed/?symbol=OANDA%3AXAUUSD&interval=1&theme=dark&timezone=Asia%2FKuala_Lumpur" />
       {a.error && <p role="alert" className="text-down">{a.error}</p>}
       {row && !connected && <p role="alert" className="text-down">Data is stale (market closed or engine stopped). Signals are suspended.</p>}
       <MarketOverview market={d && { ...d.market, connected, updatedAt: local(d.market.updatedAt) }} />
