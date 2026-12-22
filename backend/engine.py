@@ -123,9 +123,9 @@ def evaluate(g, m5, cfg, now):
         if b["time"] <= g["candle_time"] or b["time"] >= end: continue
         best, worst = (b["high"], b["low"]) if s > 0 else (b["low"], b["high"])
         level = sum((best - g[f"tp{i}"]) * s >= 0 for i in (1, 2, 3))
-        stopped = (worst - g["sl"]) * s <= 0
+        stopped = (worst - (g["entry"] if hit else g["sl"])) * s <= 0
         if stopped and level > hit: return "ambiguous", hit, None
-        if stopped: return "sl", hit, total(-1)
+        if stopped: return ("bep", hit, total(0)) if hit else ("sl", hit, total(-1))
         hit, last = max(hit, level), b["close"]
         if hit == 3: return "tp3", 3, total(0)
     if now >= end: return "expired", hit, total((last - g["entry"]) * s / risk)
