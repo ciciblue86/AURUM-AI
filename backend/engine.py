@@ -149,7 +149,7 @@ def analyze(m5, m15, cfg, now):
     confirm = next((x for x in (view(m5[:len(m5)-i], now)["pa"][s] for i in range(3)) if x), [])
     ok5 = bool(confirm) and (e["price"] - e["e20"]) * s > 0
     score = 20 + 20*ok1 + 15*ok30 + 25*bool(setup) + 20*ok5
-    missing = [n for n, ok in (("H1 structure", ok1), ("setup (" + ", ".join(cfg.get("strategies", [])) + ")", setup), ("M5 confirmation", ok5)) if not ok]
+    missing = [n for n, ok in (("H1 structure", ok1), ("setup (" + ", ".join(cfg.get("strategies", [])) + ")", setup), ("M5 confirmation", ok5 or not cfg.get("m5_confirm", True)) if not ok]
     out.update(score=score, note="Waiting for " + ", ".join(missing) if missing else "Score below threshold")
     if missing or score < cfg["threshold"]: return out
     if e["range"] > 3 * e["atr"]: out["note"] = "Abnormal volatility"; return out
