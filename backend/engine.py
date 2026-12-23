@@ -146,10 +146,16 @@ def analyze(m5, m15, cfg, now):
     for key in ("ob", "fvg", "pdhl", "ema"):
         found = extra(key, m15, a, e["price"], s, now) if key in on and not setup else None
         if found: setup, br, buf = *found, .2 * a["atr"]
+    # remember a setup for 30 minutes while waiting for the M5 confirmation
+    armed, at, seen = cfg.get("armed"), now, e["price"]
+    if (not setup and armed and armed["side"] == side and now - armed["at"] <= 1800
+            and (e["price"] - armed["stop"]) * s > 0 and (e["price"] - armed["seen"]) * s <= a["atr"]):
+        setup, br, buf, at, seen = armed["name"], armed["level"], armed["buf"], armed["at"], armed["seen"]
+    if setup: out["armed"] = dict(side=side, name=setup, level=br, buf=buf, at=at, seen=seen, stop=br - s * buf)
     confirm = next((x for x in (view(m5[:len(m5)-i], now)["pa"][s] for i in range(3)) if x), [])
     ok5 = bool(confirm) and (e["price"] - e["e20"]) * s > 0
     score = 20 + 20*ok1 + 15*ok30 + 25*bool(setup) + 20*ok5
-    missing = [n for n, ok in (("H1 structure", ok1), ("setup (" + ", ".join(cfg.get("strategies", [])) + ")", setup), ("M5 confirmation", ok5 or not cfg.get("m5_confirm", True)) if not ok]
+    missing = [n for n, ok in (("H1 structure", ok1), ("setup (" + ", ".join(cfg.get("strategies", [])) + ")", setup), ("M5 confirmation", ok5)) if not ok]
     out.update(score=score, note="Waiting for " + ", ".join(missing) if missing else "Score below threshold")
     if missing or score < cfg["threshold"]: return out
     if e["range"] > 3 * e["atr"]: out["note"] = "Abnormal volatility"; return out
@@ -253,6 +259,8 @@ def run():
     cfg = db("GET", "user_settings?id=eq.1")[0]["data"]
     m5, m15 = fetch("5min", 300), fetch("15min", 900); now = time.time()
     if now - m5[-1]["time"] > 1200: print("Stale data or market closed: suspended"); return
+    last = db("GET", "market_analysis?select=data&order=created_at.desc&limit=1")
+    cfg["armed"] = last[0]["data"].get("armed") if last else None
     a = analyze(m5, m15, cfg, now)
     days = resample(m15, 86400, now); price = m5[-1]["close"]; prev = days[-1]["close"]
     market = dict(price=price, prevClose=prev, change=price-prev, changePct=(price-prev)/prev*100, session=session(now),
@@ -261,7 +269,7 @@ def run():
     rows = [{"tf": k, "updated_at": iso(now), "candles": (m5 if k == "M5" else m15 if k == "M15" else resample(m15, SEC[k], now))[-500:]} for k in SEC]
     db("POST", "market_candles", rows, "resolution=merge-duplicates,return=minimal")
     db("POST", "market_analysis", {"direction": a["direction"], "score": a["score"], "price": price,
-        "data": {"market": market, "frames": a["frames"], "note": a["note"]}}, "return=minimal")
+        "data": {"market": market, "frames": a["frames"], "note": a["note"], "armed": a.get("armed")}}, "return=minimal")
     open_signals = db("GET", "trading_signals?status=eq.active")
     for g in open_signals:
         status, hit, r = evaluate(g, m5, cfg, now)
