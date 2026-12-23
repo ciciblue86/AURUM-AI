@@ -134,7 +134,7 @@ def analyze(m5, m15, cfg, now):
     out = dict(direction="WAIT", score=0, signal=None, note="H4 has no clear direction", frames={k: x["ui"] for k, x in v.items()})
     if not s: return out
     h1, m30, a, e = v["H1"], v["M30"], v["M15"], v["M5"]
-    ok1 = (h1["up"] if s > 0 else h1["down"]) or h1["bos"] == s
+    ok1 = h1["bos"] == s or (h1["t"] != -s and not h1["down" if s > 0 else "up"])
     ok30 = m30["sweep"] == s or (m30["pos"] < .5 if s > 0 else m30["pos"] > .5)
     on = cfg.get("strategies", ["bpe_m5", "bpe_m15", "sweep"])
     setup = br = None
@@ -146,7 +146,8 @@ def analyze(m5, m15, cfg, now):
     for key in ("ob", "fvg", "pdhl", "ema"):
         found = extra(key, m15, a, e["price"], s, now) if key in on and not setup else None
         if found: setup, br, buf = *found, .2 * a["atr"]
-    ok5 = bool(e["pa"][s]) and (e["price"] - e["e20"]) * s > 0
+    confirm = next((x for x in (view(m5[:len(m5)-i], now)["pa"][s] for i in range(3)) if x), [])
+    ok5 = bool(confirm) and (e["price"] - e["e20"]) * s > 0
     score = 20 + 20*ok1 + 15*ok30 + 25*bool(setup) + 20*ok5
     missing = [n for n, ok in (("H1 structure", ok1), ("setup (" + ", ".join(cfg.get("strategies", [])) + ")", setup), ("M5 confirmation", ok5)) if not ok]
     out.update(score=score, note="Waiting for " + ", ".join(missing) if missing else "Score below threshold")
@@ -161,7 +162,7 @@ def analyze(m5, m15, cfg, now):
     room = (v["H4"]["swh" if s > 0 else "swl"] - entry) * s
     if (not fixed and risk > 4 * atr) or 0 < room < t3: out["note"] = "Stop too wide or no room to target"; return out
     p = lambda x: round(x, 2)
-    reason = f"{setup} | H4 {side.lower()} bias, H1 structure aligned, M30 {'confirms' if ok30 else 'neutral'}, M5 {', '.join(e['pa'][s])}. {session(now)}."
+    reason = f"{setup} | H4 {side.lower()} bias, H1 not against, M30 {'confirms' if ok30 else 'neutral'}, M5 {', '.join(confirm)}. {session(now)}."
     out.update(direction=side, note=reason, signal=dict(direction=side, entry=p(entry), sl=p(entry - s*risk),
         tp1=p(entry + s*t1), tp2=p(entry + s*t2), tp3=p(entry + s*t3), rr=round(t3/risk, 2), score=score, reason=reason,
         candle_time=m5[-1]["time"], dedupe_key=f"{side}-{m15[-1]['time']}", created_at=iso(now), expires_at=iso(now + cfg["expiry_hours"]*3600)))
@@ -229,7 +230,26 @@ def bot_sync():
     except Exception as ex:
         print("Telegram failed:", type(ex).__name__)
 
+def news():
+    """This week's USD high/medium events from the Forex Factory feed, refreshed hourly."""
+    try:
+        rows = db("GET", "market_candles?tf=eq.NEWS")
+        events = rows[0]["candles"] if rows else []
+        if not rows or time.time() - datetime.fromisoformat(rows[0]["updated_at"]).timestamp() > 3600:
+            feed = requests.get("https://nfs.faireconomy.media/ff_calendar_thisweek.json", timeout=20)
+            feed.raise_for_status()
+            events = [{k: x.get(k, "") for k in ("title", "date", "impact", "forecast", "previous")}
+                      for x in feed.json() if x["country"] == "USD" and x["impact"] in ("High", "Medium")]
+            db("POST", "market_candles", {"tf": "NEWS", "candles": events, "updated_at": iso(time.time())}, "resolution=merge-duplicates,return=minimal")
+        for x in events:
+            minutes = (datetime.fromisoformat(x["date"]).timestamp() - time.time()) / 60
+            if x["impact"] == "High" and 25 < minutes <= 30:
+                telegram(f"AURUM AI | BERITA USD dalam 30 minit\n{x['title']}\nRamalan: {x['forecast'] or '-'} | Sebelum: {x['previous'] or '-'}\nHarga boleh bergerak liar.")
+    except Exception as ex:
+        print("News failed:", type(ex).__name__)
+
 def run():
+    news()
     cfg = db("GET", "user_settings?id=eq.1")[0]["data"]
     m5, m15 = fetch("5min", 300), fetch("15min", 900); now = time.time()
     if now - m5[-1]["time"] > 1200: print("Stale data or market closed: suspended"); return
