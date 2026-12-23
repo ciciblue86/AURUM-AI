@@ -138,7 +138,8 @@ def analyze(m5, m15, cfg, now):
     out = dict(direction="WAIT", score=0, signal=None, note=f"{top} has no clear direction", frames={k: x["ui"] for k, x in v.items()})
     if not s: return out
     h1, m30, a, e = v[mid], v["M30"], v[base], v["M5"]
-    ok1 = ok1 or scalp == s or (h1["t"] != -s and not h1["down" if s > 0 else "up"])
+    ok1 = h1["bos"] == s or (h1["t"] != -s and not h1["down" if s > 0 else "up"])
+    ok1 = ok1 or scalp
     ok30 = m30["sweep"] == s or (m30["pos"] < .5 if s > 0 else m30["pos"] > .5)
     on = cfg.get("strategies", ["bpe_m5", "bpe_m15", "sweep"])
     setup = br = None
