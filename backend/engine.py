@@ -130,10 +130,14 @@ def analyze(m5, m15, cfg, now):
     tfs = {"M5": m5, "M15": m15, **{k: resample(m15, SEC[k], now) for k in ("M30", "H1", "H4")}}
     if any(len(b) < 60 for b in tfs.values()): raise RuntimeError("Not enough candles")
     v = {k: view(b, now) for k, b in tfs.items()}
-    s = v["H4"]["t"]; side = "BUY" if s > 0 else "SELL"
-    out = dict(direction="WAIT", score=0, signal=None, note="H4 has no clear direction", frames={k: x["ui"] for k, x in v.items()})
+    scalp = cfg.get("mode") == "scalp"  # H1 direction, M15 support, M5 setups
+    if scalp: cfg = {**cfg, "sl_pips": 50, "tp1": 30, "tp2": 50, "tp3": 70, "expiry_hours": 1}
+    top, mid, base = ("H1", "M15", "M5") if scalp else ("H4", "H1", "M15")
+    base_bars = m5 if scalp else m15
+    s = v[top]["t"]; side = "BUY" if s > 0 else "SELL"
+    out = dict(direction="WAIT", score=0, signal=None, note=f"{top} has no clear direction", frames={k: x["ui"] for k, x in v.items()})
     if not s: return out
-    h1, m30, a, e = v["H1"], v["M30"], v["M15"], v["M5"]
+    h1, m30, a, e = v[mid], v["M30"], v[base], v["M5"]
     ok1 = h1["bos"] == s or (h1["t"] != -s and not h1["down" if s > 0 else "up"])
     ok30 = m30["sweep"] == s or (m30["pos"] < .5 if s > 0 else m30["pos"] > .5)
     on = cfg.get("strategies", ["bpe_m5", "bpe_m15", "sweep"])
@@ -144,7 +148,7 @@ def analyze(m5, m15, cfg, now):
     if not setup and "sweep" in on and a["sweep"] == s:
         setup, br, buf = "Liquidity sweep", a["swl" if s > 0 else "swh"], .2 * a["atr"]
     for key in ("ob", "fvg", "pdhl", "ema"):
-        found = extra(key, m15, a, e["price"], s, now) if key in on and not setup else None
+        found = extra(key, base_bars, a, e["price"], s, now) if key in on and not setup else None
         if found: setup, br, buf = *found, .2 * a["atr"]
     # remember a setup for 30 minutes while waiting for the M5 confirmation
     armed, at, seen = cfg.get("armed"), now, e["price"]
@@ -155,7 +159,7 @@ def analyze(m5, m15, cfg, now):
     confirm = next((x for x in (view(m5[:len(m5)-i], now)["pa"][s] for i in range(3)) if x), [])
     ok5 = bool(confirm) and (e["price"] - e["e20"]) * s > 0
     score = 20 + 20*ok1 + 15*ok30 + 25*bool(setup) + 20*ok5
-    missing = [n for n, ok in (("H1 structure", ok1), ("setup (" + ", ".join(cfg.get("strategies", [])) + ")", setup), ("M5 confirmation", ok5)) if not ok]
+    missing = [n for n, ok in ((mid + " structure", ok1), ("setup (" + ", ".join(cfg.get("strategies", [])) + ")", setup), ("M5 confirmation", ok5)) if not ok]
     out.update(score=score, note="Waiting for " + ", ".join(missing) if missing else "Score below threshold")
     if missing or score < cfg["threshold"]: return out
     if e["range"] > 3 * e["atr"]: out["note"] = "Abnormal volatility"; return out
@@ -166,12 +170,12 @@ def analyze(m5, m15, cfg, now):
     t1, t2, t3 = (cfg.get(k, d) / 10 for k, d in (("tp1", 60), ("tp2", 100), ("tp3", 150)))
     rr = max(cfg["min_rr"], 2)
     room = (v["H4"]["swh" if s > 0 else "swl"] - entry) * s
-    if (not fixed and risk > 4 * atr) or 0 < room < t3: out["note"] = "Stop too wide or no room to target"; return out
+    if (not fixed and risk > 4 * atr) or (not scalp and 0 < room < t3): out["note"] = "Stop too wide or no room to target"; return out
     p = lambda x: round(x, 2)
-    reason = f"{setup} | H4 {side.lower()} bias, H1 not against, M30 {'confirms' if ok30 else 'neutral'}, M5 {', '.join(confirm)}. {session(now)}."
+    reason = f"{setup} | {top} {side.lower()} bias, {mid} not against, M30 {'confirms' if ok30 else 'neutral'}, M5 {', '.join(confirm)}. {session(now)}."
     out.update(direction=side, note=reason, signal=dict(direction=side, entry=p(entry), sl=p(entry - s*risk),
         tp1=p(entry + s*t1), tp2=p(entry + s*t2), tp3=p(entry + s*t3), rr=round(t3/risk, 2), score=score, reason=reason,
-        candle_time=m5[-1]["time"], dedupe_key=f"{side}-{m15[-1]['time']}", created_at=iso(now), expires_at=iso(now + cfg["expiry_hours"]*3600)))
+        candle_time=m5[-1]["time"], dedupe_key=f"{side}-{base_bars[-1]['time']}", created_at=iso(now), expires_at=iso(now + cfg["expiry_hours"]*3600)))
     return out
 
 def evaluate(g, m5, cfg, now):
