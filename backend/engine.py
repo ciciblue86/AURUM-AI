@@ -106,6 +106,26 @@ def bep(bars, s, atr):
             return level, ext
     return None
 
+def extra(key, bars, a, price, s, now):
+    """Other M15 setups. Returns (name, price level the stop goes beyond) or None."""
+    side = lambda x: x["low"] if s > 0 else x["high"]
+    worst = min if s > 0 else max
+    if key == "fvg" and a["fvg"] == s: return "FVG retest", a["swl" if s > 0 else "swh"]
+    if key == "ema":  # pullback to EMA20 that holds
+        ext = worst(side(x) for x in bars[-4:])
+        if (ext - a["e20"]) * s <= 0 < (price - a["e20"]) * s: return "EMA pullback", ext
+    if key == "pdhl":  # sweep of the previous day low (buy) or high (sell)
+        day = resample(bars, 86400, now)[-1]; level = day["low" if s > 0 else "high"]
+        ext = worst(side(x) for x in bars[-6:])
+        if (ext - level) * s < 0 < (price - level) * s: return "Previous day sweep", ext
+    if key == "ob":  # last opposite candle before a strong move, then retested
+        for i in range(len(bars) - 3, len(bars) - 30, -1):
+            c, n = bars[i], bars[i+1]
+            if (c["close"] - c["open"]) * s < 0 and (n["close"] - n["open"]) * s > 1.5 * a["atr"]:
+                far, near = side(c), c["high" if s > 0 else "low"]
+                if (side(bars[-1]) - near) * s <= 0 < (price - far) * s: return "Order block", far
+    return None
+
 def analyze(m5, m15, cfg, now):
     tfs = {"M5": m5, "M15": m15, **{k: resample(m15, SEC[k], now) for k in ("M30", "H1", "H4")}}
     if any(len(b) < 60 for b in tfs.values()): raise RuntimeError("Not enough candles")
@@ -123,6 +143,9 @@ def analyze(m5, m15, cfg, now):
         if found and 0 < (e["price"] - found[0]) * s <= tf["atr"]: setup, br, buf = name, found[1], .2 * tf["atr"]
     if not setup and "sweep" in on and a["sweep"] == s:
         setup, br, buf = "Liquidity sweep", a["swl" if s > 0 else "swh"], .2 * a["atr"]
+    for key in ("ob", "fvg", "pdhl", "ema"):
+        found = extra(key, m15, a, e["price"], s, now) if key in on and not setup else None
+        if found: setup, br, buf = *found, .2 * a["atr"]
     ok5 = bool(e["pa"][s]) and (e["price"] - e["e20"]) * s > 0
     score = 20 + 20*ok1 + 15*ok30 + 25*bool(setup) + 20*ok5
     missing = [n for n, ok in (("H1 structure", ok1), ("M15 setup", setup), ("M5 confirmation", ok5)) if not ok]

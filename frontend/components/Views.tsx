@@ -110,11 +110,13 @@ function Performance() {
       <Panel title="Results (spread included)" note="R = multiple of risk"><Rows rows={[["Closed trades", String(n)], ["Win rate", n ? `${(wins / n * 100).toFixed(1)}%` : "—"],
         ["Loss rate", n ? `${((n - wins) / n * 100).toFixed(1)}%` : "—"], ["Average outcome", n ? `${(total / n).toFixed(2)}R` : "—"], ["Maximum drawdown", `${dd.toFixed(2)}R`],
         ["Average target 1", signals.length ? `1:${(signals.reduce((a, s) => a + Number(s.rr), 0) / signals.length).toFixed(1)}` : "—"],
-        ["Break, pullback, entry", group("Break pullback")], ["M15 liquidity sweep", group("Liquidity sweep")], ["M15 FVG retest", group("FVG retest")], ["M15 break of structure", group("Break of structure")]]} /></Panel>
+        ...["Break pullback M5", "Break pullback M15", "Liquidity sweep", "Order block", "FVG retest", "Previous day sweep", "EMA pullback"].map((x) => [x, group(x)] as [string, string])]} /></Panel>
     </div>
   );
 }
 
+import Tools from "./Tools";
+
 export const views: Record<string, [string, () => JSX.Element]> = {
-  chart: ["Chart", ChartPage], history: ["History", History], performance: ["Performance", Performance], settings: ["Settings", Settings],
+  chart: ["Chart", ChartPage], history: ["History", History], performance: ["Performance", Performance], settings: ["Settings", Settings], tools: ["Tools", Tools],
 };

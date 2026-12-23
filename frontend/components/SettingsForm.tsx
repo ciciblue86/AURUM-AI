@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Panel } from "./ui";
 import { rpc } from "@/lib/data";
 
-const strategies = [["bpe_m5", "Break, Pullback, Entry (M5) - lebih kerap"], ["bpe_m15", "Break, Pullback, Entry (M15)"], ["sweep", "Liquidity sweep (M15)"]];
+const strategies = [["bpe_m5", "Break, Pullback, Entry (M5) - lebih kerap"], ["bpe_m15", "Break, Pullback, Entry (M15)"], ["sweep", "Liquidity sweep (M15)"], ["ob", "Order block retest (M15)"], ["fvg", "Fair value gap retest (M15)"], ["pdhl", "Previous day high/low sweep"], ["ema", "EMA20 pullback (M15)"]];
 const fields = [["tp1", "TP1 (pips)"], ["tp2", "TP2 (pips)"], ["tp3", "TP3 (pips)"], ["sl_pips", "SL tetap (pips), 0 = automatik"], ["threshold", "Skor minimum (65-100)"], ["expiry_hours", "Tempoh signal (jam)"]];
 
 export default function SettingsForm() {

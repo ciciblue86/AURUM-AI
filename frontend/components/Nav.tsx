@@ -1,13 +1,14 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, CandlestickChart, History, BarChart3, Settings } from "lucide-react";
+import { LayoutDashboard, CandlestickChart, History, BarChart3, Settings, Wrench } from "lucide-react";
 
 const items = [
   { href: "/", label: "Overview", icon: LayoutDashboard },
   { href: "/chart", label: "Chart", icon: CandlestickChart },
   { href: "/history", label: "History", icon: History },
   { href: "/performance", label: "Performance", icon: BarChart3 },
+  { href: "/tools", label: "Tools", icon: Wrench },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
