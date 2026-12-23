@@ -19,7 +19,7 @@ export default function CurrentSignal({ signal, connected, live }: { signal?: Si
         )}
       </div>
       {!s ? (
-        <p className="mt-3 text-sm text-muted">{connected ? "Waiting for a break, pullback and entry confirmation." : "No fresh market data, so no signal is shown."}</p>
+        <p className="mt-3 text-sm text-muted">{connected ? "Waiting for entry conditions. The latest analysis below shows what is missing." : "No fresh market data, so no signal is shown."}</p>
       ) : (
         <>
           <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-5">
