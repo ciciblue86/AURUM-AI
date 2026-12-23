@@ -1,3 +1,4 @@
+import SignalNow from "./SignalNow";
 import { price } from "@/lib/format";
 import type { Signal } from "@/lib/types";
 
@@ -35,6 +36,7 @@ export default function CurrentSignal({ signal, connected, live }: { signal?: Si
           <p className="mt-2 text-xs text-muted">Score {s.confidence}/100 · Risk to reward 1:{s.rr} · {s.createdAt} to {s.expiresAt} · Invalid if {s.invalidation}</p>
         </>
       )}
+      <div className="mt-4"><SignalNow /></div>
     </section>
   );
 }
