@@ -116,7 +116,13 @@ def analyze(m5, m15, cfg, now):
     h1, m30, a, e = v["H1"], v["M30"], v["M15"], v["M5"]
     ok1 = (h1["up"] if s > 0 else h1["down"]) or h1["bos"] == s
     ok30 = m30["sweep"] == s or (m30["pos"] < .5 if s > 0 else m30["pos"] > .5)
-    br = bep(m15, s, a["atr"]); setup = "Break pullback" if br and 0 < (e["price"] - br[0]) * s <= a["atr"] else "Liquidity sweep" if a["sweep"] == s else None
+    on = cfg.get("strategies", ["bpe_m5", "bpe_m15", "sweep"])
+    setup = br = None
+    for key, name, bars, tf in (("bpe_m5", "Break pullback M5", m5, e), ("bpe_m15", "Break pullback M15", m15, a)):
+        found = bep(bars, s, tf["atr"]) if key in on and not setup else None
+        if found and 0 < (e["price"] - found[0]) * s <= tf["atr"]: setup, br, buf = name, found[1], .2 * tf["atr"]
+    if not setup and "sweep" in on and a["sweep"] == s:
+        setup, br, buf = "Liquidity sweep", a["swl" if s > 0 else "swh"], .2 * a["atr"]
     ok5 = bool(e["pa"][s]) and (e["price"] - e["e20"]) * s > 0
     score = 20 + 20*ok1 + 15*ok30 + 25*bool(setup) + 20*ok5
     missing = [n for n, ok in (("H1 structure", ok1), ("M15 setup", setup), ("M5 confirmation", ok5)) if not ok]
@@ -124,15 +130,17 @@ def analyze(m5, m15, cfg, now):
     if missing or score < cfg["threshold"]: return out
     if e["range"] > 3 * e["atr"]: out["note"] = "Abnormal volatility"; return out
     entry, atr = e["price"], a["atr"]
-    stop = (br[1] if setup == "Break pullback" else a["swl" if s > 0 else "swh"]) - s * .2 * atr
-    risk = max((entry - stop) * s, cfg["sl_atr"] * atr)
+    stop = br - s * buf
+    fixed = cfg.get("sl_pips", 0) / 10
+    risk = fixed or max((entry - stop) * s, cfg["sl_atr"] * atr)
+    t1, t2, t3 = (cfg.get(k, d) / 10 for k, d in (("tp1", 60), ("tp2", 100), ("tp3", 150)))
     rr = max(cfg["min_rr"], 2)
     room = (v["H4"]["swh" if s > 0 else "swl"] - entry) * s
-    if risk > 4 * atr or 0 < room < 15: out["note"] = "Poor risk to reward"; return out
+    if (not fixed and risk > 4 * atr) or 0 < room < t3: out["note"] = "Stop too wide or no room to target"; return out
     p = lambda x: round(x, 2)
     reason = f"{setup} | H4 {side.lower()} bias, H1 structure aligned, M30 {'confirms' if ok30 else 'neutral'}, M5 {', '.join(e['pa'][s])}. {session(now)}."
     out.update(direction=side, note=reason, signal=dict(direction=side, entry=p(entry), sl=p(entry - s*risk),
-        tp1=p(entry + s*6), tp2=p(entry + s*10), tp3=p(entry + s*15), rr=round(15/risk, 2), score=score, reason=reason,
+        tp1=p(entry + s*t1), tp2=p(entry + s*t2), tp3=p(entry + s*t3), rr=round(t3/risk, 2), score=score, reason=reason,
         candle_time=m5[-1]["time"], dedupe_key=f"{side}-{m15[-1]['time']}", created_at=iso(now), expires_at=iso(now + cfg["expiry_hours"]*3600)))
     return out
 
@@ -199,7 +207,6 @@ def bot_sync():
         print("Telegram failed:", type(ex).__name__)
 
 def run():
-    bot_sync()
     cfg = db("GET", "user_settings?id=eq.1")[0]["data"]
     m5, m15 = fetch("5min", 300), fetch("15min", 900); now = time.time()
     if now - m5[-1]["time"] > 1200: print("Stale data or market closed: suspended"); return

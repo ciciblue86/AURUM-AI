@@ -22,3 +22,8 @@ export function useRows(path: string) {
 }
 export const local = (s: string) => new Date(s).toLocaleString("en-GB", { timeZone: "Asia/Kuala_Lumpur" });
 export const fresh = (s?: string) => !!s && Date.now() - Date.parse(s) < 15 * 60000;
+export async function rpc(name: string, body: object = {}) {
+  const r = await fetch(URL + "rpc/" + name, { method: "POST", headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(`Ralat database ${r.status}`);
+  return r.json();
+}

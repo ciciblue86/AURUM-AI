@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { createChart, ColorType } from "lightweight-charts";
 import { Panel, Rows } from "./ui";
 import { useRows, local, fresh } from "@/lib/data";
+import Settings from "./SettingsForm";
 
 function Chart() {
   const [tf, setTf] = useState("M15");
@@ -111,14 +112,6 @@ function Performance() {
         ["Average target 1", signals.length ? `1:${(signals.reduce((a, s) => a + Number(s.rr), 0) / signals.length).toFixed(1)}` : "—"],
         ["Break, pullback, entry", group("Break pullback")], ["M15 liquidity sweep", group("Liquidity sweep")], ["M15 FVG retest", group("FVG retest")], ["M15 break of structure", group("Break of structure")]]} /></Panel>
     </div>
-  );
-}
-
-function Settings() {
-  return (
-    <Panel title="Settings">
-      <p className="text-sm text-muted">This dashboard is public and read only. Change settings in the Supabase Table Editor: <b>user_settings</b> (auto, threshold, sl_atr, min_rr, expiry_hours, spread) and <b>telegram_settings</b> (enabled, chat_id). API keys are stored as GitHub Actions secrets.</p>
-    </Panel>
   );
 }
 
