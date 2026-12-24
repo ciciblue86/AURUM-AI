@@ -130,17 +130,20 @@ def analyze(m5, m15, cfg, now):
     tfs = {"M5": m5, "M15": m15, **{k: resample(m15, SEC[k], now) for k in ("M30", "H1", "H4")}}
     if any(len(b) < 60 for b in tfs.values()): raise RuntimeError("Not enough candles")
     v = {k: view(b, now) for k, b in tfs.items()}
-    scalp = cfg.get("mode") == "scalp"  # H1 direction, M15 support, M5 setups
-    if scalp: cfg = {**cfg, "sl_pips": 50, "tp1": 30, "tp2": 50, "tp3": 70, "expiry_hours": 1}
-    top, mid, base = ("H1", "M15", "M5") if scalp else ("H4", "H1", "M15")
-    base_bars = m5 if scalp else m15
+    # everything here can be changed on the Settings page
+    preset = (dict(dir_tf="H1", setup_tf="M5", require_mid=False, tp1=30, tp2=50, tp3=70, sl_pips=50) if cfg.get("mode") == "scalp"
+              else dict(dir_tf="H4", setup_tf="M15", require_mid=True, tp1=60, tp2=100, tp3=150, sl_pips=0))
+    cfg = {**preset, "m5_confirm": True, **cfg}
+    top = cfg["dir_tf"]; mid = {"H4": "H1", "H1": "M15", "M15": "M5"}[top]; base = cfg["setup_tf"]
+    base_bars = m5 if base == "M5" else m15
+    scalp = top != "H4"
     s = v[top]["t"]; side = "BUY" if s > 0 else "SELL"
     out = dict(direction="WAIT", score=0, signal=None, note=f"{top} has no clear direction", frames={k: x["ui"] for k, x in v.items()})
     if not s: return out
     h1, m30, a, e = v[mid], v["M30"], v[base], v["M5"]
     ok1 = h1["bos"] == s or (h1["t"] != -s and not h1["down" if s > 0 else "up"])
-    ok1 = ok1 or scalp
     ok30 = m30["sweep"] == s or (m30["pos"] < .5 if s > 0 else m30["pos"] > .5)
+    ok1 = ok1 or not cfg["require_mid"]
     on = cfg.get("strategies", ["bpe_m5", "bpe_m15", "sweep"])
     setup = br = None
     for key, name, bars, tf in (("bpe_m5", "Break pullback M5", m5, e), ("bpe_m15", "Break pullback M15", m15, a)):
@@ -160,7 +163,7 @@ def analyze(m5, m15, cfg, now):
     confirm = next((x for x in (view(m5[:len(m5)-i], now)["pa"][s] for i in range(3)) if x), [])
     ok5 = bool(confirm) and (e["price"] - e["e20"]) * s > 0
     score = 20 + 20*ok1 + 15*ok30 + 25*bool(setup) + 20*ok5
-    missing = [n for n, ok in ((mid + " structure", ok1), ("setup (" + ", ".join(cfg.get("strategies", [])) + ")", setup), ("M5 confirmation", ok5)) if not ok]
+    missing = [n for n, ok in ((mid + " structure", ok1), ("setup (" + ", ".join(cfg.get("strategies", [])) + ")", setup), ("M5 confirmation", ok5 or not cfg["m5_confirm"])) if not ok]
     out.update(score=score, note="Waiting for " + ", ".join(missing) if missing else "Score below threshold")
     if missing or score < cfg["threshold"]: return out
     if e["range"] > 3 * e["atr"]: out["note"] = "Abnormal volatility"; return out
@@ -317,7 +320,7 @@ def backtest(m5, m15, cfg):
 
 if __name__ == "__main__":
     if "backtest" in sys.argv:
-                backtest(fetch("5min", 300), fetch("15min", 900), dict(mode="scalp", strategies=["bpe_m5", "sweep", "ema", "fvg"], threshold=65, sl_atr=1.5, min_rr=2, expiry_hours=1, spread=.3))
+        backtest(fetch("5min", 300), fetch("15min", 900), dict(threshold=65, sl_atr=1.5, min_rr=2, expiry_hours=4, spread=.3))
     else:
         try: run()
         except Exception as ex:
