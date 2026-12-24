@@ -317,7 +317,7 @@ def backtest(m5, m15, cfg):
 
 if __name__ == "__main__":
     if "backtest" in sys.argv:
-        backtest(fetch("5min", 300), fetch("15min", 900), dict(threshold=65, sl_atr=1.5, min_rr=2, expiry_hours=4, spread=.3))
+                backtest(fetch("5min", 300), fetch("15min", 900), dict(mode="scalp", strategies=["bpe_m5", "sweep", "ema", "fvg"], threshold=65, sl_atr=1.5, min_rr=2, expiry_hours=1, spread=.3))
     else:
         try: run()
         except Exception as ex:
