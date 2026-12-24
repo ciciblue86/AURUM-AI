@@ -9,6 +9,17 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install requests tzdata
-      - run: python backend/engine.py backtest
-        env:
+      - env:
           TWELVE_DATA_KEY: ${{ secrets.TWELVE_DATA_KEY }}
+        run: |
+          python -u - <<'E'
+          import sys; sys.path.insert(0, "backend"); import engine as e
+          m5, m15 = e.fetch("5min", 300), e.fetch("15min", 900)
+          base = dict(threshold=65, sl_atr=1.5, min_rr=2, spread=.3)
+          for mode, hours, names in (("normal", 4, "bpe_m5 bpe_m15 sweep fvg ema ob pdhl"), ("scalp", 1, "bpe_m5 sweep ema fvg")):
+              for name in names.split():
+                  cfg = dict(base, mode=mode, expiry_hours=hours, strategies=[name])
+                  for label, data in (("tempoh 1", m5[:3250]), ("tempoh 2", m5[1750:])):
+                      print(mode, name, label, end=": ", flush=True)
+                      e.backtest(data, m15, cfg)
+          E
