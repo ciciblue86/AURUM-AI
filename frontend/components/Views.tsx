@@ -4,6 +4,7 @@ import { createChart, ColorType } from "lightweight-charts";
 import { Panel, Rows } from "./ui";
 import { useRows, local, fresh } from "@/lib/data";
 import Settings from "./SettingsForm";
+import Tools from "./Tools";
 
 function Chart() {
   const [tf, setTf] = useState("M15");
