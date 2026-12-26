@@ -1,29 +1,27 @@
-import { Panel, Rows } from "./ui";
 import { price, text } from "@/lib/format";
 import type { TimeframeView } from "@/lib/types";
 
-const frames = [
-  ["H4", "Main direction"], ["H1", "Structure and trend"], ["M30", "Liquidity and levels"],
-  ["M15", "Setup"], ["M5", "Entry confirmation"],
-] as const;
-
 export default function TimeframeGrid({ data = {} }: { data?: Record<string, TimeframeView> }) {
   return (
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-      {frames.map(([tf, role]) => {
-        const d = data[tf];
-        const tone = d?.bias === "Bullish" ? "text-up" : d?.bias === "Bearish" ? "text-down" : "text-muted";
-        return (
-          <Panel key={tf} title={tf} note={role}>
-            <p className={`mb-3 text-lg font-semibold ${tone}`}>{d?.bias ?? "No data"}</p>
-            <Rows rows={[
-              ["Trend", text(d?.trend)], ["EMA", text(d?.ema)], ["Structure", text(d?.structure)],
-              ["Momentum", text(d?.momentum)], ["Support", price(d?.support)],
-              ["Resistance", price(d?.resistance)], ["Analysed", text(d?.analysedAt)],
-            ]} />
-          </Panel>
-        );
-      })}
-    </div>
+    <section className="glass overflow-x-auto px-5 py-3">
+      <table className="w-full whitespace-nowrap text-left text-sm">
+        <thead className="text-xs text-muted"><tr>{["TF", "Arah", "EMA", "Struktur", "Momentum", "Support", "Resistance"].map((h) => <th key={h} className="py-2 pr-5 font-normal">{h}</th>)}</tr></thead>
+        <tbody>{["H4", "H1", "M30", "M15", "M5"].map((tf) => {
+          const d = data[tf];
+          const tone = d?.bias === "Bullish" ? "text-up" : d?.bias === "Bearish" ? "text-down" : "text-muted";
+          return (
+            <tr key={tf} className="border-t border-white/5">
+              <td className="py-2 pr-5 font-semibold">{tf}</td>
+              <td className={`pr-5 ${tone}`}>{text(d?.bias)}</td>
+              <td className="pr-5">{text(d?.ema)}</td>
+              <td className="pr-5">{text(d?.structure)}</td>
+              <td className="pr-5 text-muted">{text(d?.momentum)}</td>
+              <td className="pr-5">{price(d?.support)}</td>
+              <td>{price(d?.resistance)}</td>
+            </tr>
+          );
+        })}</tbody>
+      </table>
+    </section>
   );
 }

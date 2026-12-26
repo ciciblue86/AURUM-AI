@@ -2,13 +2,11 @@
 @tailwind components;
 @tailwind utilities;
 :root { color-scheme: dark; }
-body { @apply bg-base text-white antialiased; font-variant-numeric: tabular-nums; }
-a:focus-visible { @apply outline outline-2 outline-gold; }
-
-body { min-height: 100vh; background-image: radial-gradient(40rem 40rem at 10% 0%, rgba(214,173,96,.28), transparent 70%),
-  radial-gradient(45rem 45rem at 100% 30%, rgba(79,110,247,.28), transparent 70%), radial-gradient(40rem 40rem at 30% 100%, rgba(63,182,139,.18), transparent 70%);
+body { @apply bg-[#080D1A] text-white antialiased; min-height: 100vh; font-variant-numeric: tabular-nums;
+  background-image: radial-gradient(50rem 35rem at 15% 0%, rgba(214,173,96,.14), transparent 70%), radial-gradient(50rem 40rem at 100% 40%, rgba(79,110,247,.12), transparent 70%);
   background-attachment: fixed; }
+a:focus-visible, button:focus-visible { @apply outline outline-2 outline-gold; }
 @layer components {
-  .glass { @apply rounded-2xl border border-white/10 bg-white/[0.06] backdrop-blur-2xl; box-shadow: 0 8px 32px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.12); }
-  .tile { @apply rounded-xl border border-white/10 bg-white/[0.05] px-3 py-2; }
+  .glass { @apply rounded-2xl border border-white/[0.08] bg-white/[0.04] backdrop-blur-xl; }
+  .tile { @apply rounded-xl bg-white/[0.05] px-3 py-2; }
 }

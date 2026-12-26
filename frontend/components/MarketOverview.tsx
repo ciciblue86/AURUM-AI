@@ -1,19 +1,18 @@
-import { Panel, Rows } from "./ui";
 import { price, text } from "@/lib/format";
 import type { Market } from "@/lib/types";
 
-export default function MarketOverview({ market: m }: { market?: Market }) {
-  const change = m ? `${m.change.toFixed(2)} (${m.changePct.toFixed(2)}%)` : "—";
+export default function MarketOverview({ market: m }: { market?: Market & { pdh?: number; pdl?: number } }) {
   return (
-    <Panel title="Market overview" note={m?.connected ? "Connected" : "Not connected"}>
-      <div className="grid gap-6 sm:grid-cols-[1fr_1fr_1fr]">
-        <div>
-          <p className="text-sm text-muted">XAUUSD</p>
-          <p className="text-4xl font-semibold text-gold">{price(m?.price)}</p>
-        </div>
-        <Rows rows={[["Previous close", price(m?.prevClose)], ["Daily change", change], ["Session", text(m?.session)]]} />
-        <Rows rows={[["Previous day high", price((m as any)?.pdh)], ["Previous day low", price((m as any)?.pdl)], ["Data source", text(m?.source)], ["Last updated", text(m?.updatedAt)]]} />
+    <header className="flex flex-wrap items-end justify-between gap-4 px-1">
+      <div>
+        <p className="text-xs text-muted">XAUUSD · {m?.connected ? "Live" : "Tidak bersambung"}</p>
+        <p className="text-5xl font-light tracking-tight">{price(m?.price)}</p>
+        <p className={`text-sm ${(m?.change ?? 0) >= 0 ? "text-up" : "text-down"}`}>{m ? `${m.change.toFixed(2)} (${m.changePct.toFixed(2)}%)` : "—"}</p>
       </div>
-    </Panel>
+      <p className="text-right text-xs leading-6 text-muted">
+        Tutup semalam {price(m?.prevClose)} · High {price(m?.pdh)} · Low {price(m?.pdl)}<br />
+        {text(m?.session)} · {text(m?.source)} · {text(m?.updatedAt)}
+      </p>
+    </header>
   );
 }

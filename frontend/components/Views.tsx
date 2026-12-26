@@ -110,7 +110,7 @@ function Performance() {
       <Panel title="Results (spread included)" note="R = multiple of risk"><Rows rows={[["Closed trades", String(n)], ["Win rate", n ? `${(wins / n * 100).toFixed(1)}%` : "—"],
         ["Loss rate", n ? `${((n - wins) / n * 100).toFixed(1)}%` : "—"], ["Average outcome", n ? `${(total / n).toFixed(2)}R` : "—"], ["Maximum drawdown", `${dd.toFixed(2)}R`],
         ["Average target 1", signals.length ? `1:${(signals.reduce((a, s) => a + Number(s.rr), 0) / signals.length).toFixed(1)}` : "—"],
-        ...["Break pullback M5", "Break pullback M15", "Liquidity sweep", "Order block", "FVG retest", "Previous day sweep", "EMA pullback"].map((x) => [x, group(x)] as [string, string])]} /></Panel>
+        ...["Break pullback M5", "Break pullback M15", "Liquidity sweep", "Order block", "FVG retest", "Previous day sweep", "EMA pullback", "OTE fib H4", "OTE fib H1"].map((x) => [x, group(x)] as [string, string])]} /></Panel>
     </div>
   );
 }

@@ -15,7 +15,7 @@ export default function Overview() {
       {a.error && <p role="alert" className="text-down">{a.error}</p>}
       {row && !connected && <p role="alert" className="text-down">Data is stale (market closed or engine stopped). Signals are suspended.</p>}
       <MarketOverview market={d && { ...d.market, connected, updatedAt: local(d.market.updatedAt) }} />
-      <CurrentSignal live={d?.market.price} connected={connected} signal={g && { ...g, timeframe: g.reason.startsWith("Break pullback M5") ? "M5" : "M15", confidence: g.score, createdAt: local(g.created_at), tpHit: g.tp_hit,
+      <CurrentSignal live={d?.market.price} connected={connected} signal={g && { ...g, timeframe: g.reason.match(/^[^|]*\b(H4|H1|M5)\b/)?.[1] ?? "M15", confidence: g.score, createdAt: local(g.created_at), tpHit: g.tp_hit,
         expiresAt: local(g.expires_at), explanation: g.reason, invalidation: `Price reaches ${g.sl} or H1 turns against the signal` }} />
       {connected && <p className="text-sm text-muted">Latest analysis: {d.note}</p>}
       <section className="glass overflow-hidden p-2">

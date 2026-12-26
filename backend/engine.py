@@ -126,6 +126,28 @@ def extra(key, bars, a, price, s, now):
                 if (side(bars[-1]) - near) * s <= 0 < (price - far) * s: return "Order block", far
     return None
 
+def ote(bars, atr, price):
+    """Swing leg (ZigZag), Fibonacci 62-79% retracement and a fair value gap: (side, leg start, leg end)."""
+    w = bars[-80:]
+    for s in (-1, 1):  # sell: high then low; buy: low then high
+        first, last = ("high", "low") if s < 0 else ("low", "high")
+        i = (max if s < 0 else min)(range(len(w)), key=lambda k: w[k][first])
+        leg = w[i:]
+        j = (min if s < 0 else max)(range(len(leg)), key=lambda k: leg[k][last])
+        start, end = leg[0][first], leg[j][last]
+        size = abs(start - end)
+        if j < 2 or size < 4 * atr: continue
+        ratio = lambda x: (x - end) / (start - end)
+        gaps = []
+        for k in range(2, j + 1):
+            a, c = leg[k-2], leg[k]
+            lo, hi = (c["high"], a["low"]) if s < 0 else (a["high"], c["low"])
+            if hi > lo and max(ratio(lo), ratio(hi)) >= .5 and min(ratio(lo), ratio(hi)) <= .886: gaps.append((lo, hi))
+        r = ratio(price)
+        if gaps and .5 <= r <= .886 and (.62 <= r <= .79 or any(lo <= price <= hi for lo, hi in gaps)):
+            return s, start, end
+    return None
+
 def analyze(m5, m15, cfg, now):
     tfs = {"M5": m5, "M15": m15, **{k: resample(m15, SEC[k], now) for k in ("M30", "H1", "H4")}}
     if any(len(b) < 60 for b in tfs.values()): raise RuntimeError("Not enough candles")
@@ -137,13 +159,19 @@ def analyze(m5, m15, cfg, now):
     top = cfg["dir_tf"]; mid = {"H4": "H1", "H1": "M15", "M15": "M5"}[top]; base = cfg["setup_tf"]
     base_bars = m5 if base == "M5" else m15
     scalp = top != "H4"
-    s = v[top]["t"]; side = "BUY" if s > 0 else "SELL"
+    swing = None  # OTE takes its own direction from the H4 or H1 leg
+    if "ote" in cfg.get("strategies", []):
+        for tf in ("H4", "H1"):
+            found = ote(tfs[tf], v[tf]["atr"], m5[-1]["close"])
+            if found: swing = (tf, *found); break
+    s = swing[1] if swing else v[top]["t"]; side = "BUY" if s > 0 else "SELL"
     out = dict(direction="WAIT", score=0, signal=None, note=f"{top} has no clear direction", frames={k: x["ui"] for k, x in v.items()})
     if not s: return out
     h1, m30, a, e = v[mid], v["M30"], v[base], v["M5"]
     ok1 = h1["bos"] == s or (h1["t"] != -s and not h1["down" if s > 0 else "up"])
     ok30 = m30["sweep"] == s or (m30["pos"] < .5 if s > 0 else m30["pos"] > .5)
     ok1 = ok1 or not cfg["require_mid"]
+    ok1 = ok1 or bool(swing)
     on = cfg.get("strategies", ["bpe_m5", "bpe_m15", "sweep"])
     setup = br = None
     for key, name, bars, tf in (("bpe_m5", "Break pullback M5", m5, e), ("bpe_m15", "Break pullback M15", m15, a)):
@@ -159,7 +187,8 @@ def analyze(m5, m15, cfg, now):
     if (not setup and armed and armed["side"] == side and now - armed["at"] <= 1800
             and (e["price"] - armed["stop"]) * s > 0 and (e["price"] - armed["seen"]) * s <= a["atr"]):
         setup, br, buf, at, seen = armed["name"], armed["level"], armed["buf"], armed["at"], armed["seen"]
-    if setup: out["armed"] = dict(side=side, name=setup, level=br, buf=buf, at=at, seen=seen, stop=br - s * buf)
+    if swing: setup, br, buf = f"OTE fib {swing[0]}", swing[2], .2 * a["atr"]
+    if setup and not swing: out["armed"] = dict(side=side, name=setup, level=br, buf=buf, at=at, seen=seen, stop=br - s * buf)
     confirm = next((x for x in (view(m5[:len(m5)-i], now)["pa"][s] for i in range(3)) if x), [])
     ok5 = bool(confirm) and (e["price"] - e["e20"]) * s > 0
     score = 20 + 20*ok1 + 15*ok30 + 25*bool(setup) + 20*ok5
@@ -172,9 +201,13 @@ def analyze(m5, m15, cfg, now):
     fixed = cfg.get("sl_pips", 0) / 10
     risk = fixed or max((entry - stop) * s, cfg["sl_atr"] * atr)
     t1, t2, t3 = (cfg.get(k, d) / 10 for k, d in (("tp1", 60), ("tp2", 100), ("tp3", 150)))
+    if swing:  # structural stop beyond the swing; targets in R, last one at the leg end
+        risk = (entry - stop) * s
+        t1, t2, t3 = risk, 1.5 * risk, max(2 * risk, (swing[3] - entry) * s)
+        cfg = {**cfg, "expiry_hours": 24}
     rr = max(cfg["min_rr"], 2)
     room = (v["H4"]["swh" if s > 0 else "swl"] - entry) * s
-    if (not fixed and risk > 4 * atr) or (not scalp and 0 < room < t3): out["note"] = "Stop too wide or no room to target"; return out
+    if not swing and ((not fixed and risk > 4 * atr) or (not scalp and 0 < room < t3)): out["note"] = "Stop too wide or no room to target"; return out
     p = lambda x: round(x, 2)
     reason = f"{setup} | {top} {side.lower()} bias, {mid} not against, M30 {'confirms' if ok30 else 'neutral'}, M5 {', '.join(confirm)}. {session(now)}."
     out.update(direction=side, note=reason, signal=dict(direction=side, entry=p(entry), sl=p(entry - s*risk),
