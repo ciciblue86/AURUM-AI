@@ -1,4 +1,5 @@
 "use client";
+import Title from "@/components/Title";
 import MarketOverview from "@/components/MarketOverview";
 import TimeframeGrid from "@/components/TimeframeGrid";
 import CurrentSignal from "@/components/CurrentSignal";
@@ -10,8 +11,8 @@ export default function Overview() {
   const row = a.rows[0], connected = fresh(row?.created_at), d = row?.data;
   const frames = d && Object.fromEntries(Object.entries<any>(d.frames).map(([k, v]) => [k, { ...v, analysedAt: local(v.analysedAt) }]));
   return (
-    <div className="mx-auto max-w-7xl space-y-4">
-      <h1 className="text-2xl font-semibold">Overview</h1>
+    <div className="space-y-4">
+      <Title title="Overview" note="Signal dan analisis XAUUSD" />
       {a.error && <p role="alert" className="text-down">{a.error}</p>}
       {row && !connected && <p role="alert" className="text-down">Data is stale (market closed or engine stopped). Signals are suspended.</p>}
       <MarketOverview market={d && { ...d.market, connected, updatedAt: local(d.market.updatedAt) }} />

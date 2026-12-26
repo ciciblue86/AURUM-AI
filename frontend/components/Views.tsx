@@ -72,50 +72,56 @@ function ChartPage() {
 
 function History() {
   const { rows, error } = useRows("trading_signals?order=created_at.desc&limit=200");
+  const [filter, setFilter] = useState("Semua");
+  const shown = rows.filter((r) => filter === "Semua" || r.direction === filter);
   return (
-    <Panel title="Signals" note={error || `${rows.length} shown`}>
-      <div className="overflow-x-auto">
-        <table className="w-full whitespace-nowrap text-left text-sm">
-          <thead className="text-muted"><tr>{["Time", "Side", "Entry", "SL", "TP1", "TP2", "TP3", "Score", "Status", "TP hit"].map((h) => <th key={h} className="p-2">{h}</th>)}</tr></thead>
-          <tbody>{rows.map((r) => (
-            <tr key={r.id} className="border-t border-line">
-              {[local(r.created_at), r.direction, r.entry, r.sl, r.tp1, r.tp2, r.tp3, r.score, r.status, r.tp_hit].map((v, i) => <td key={i} className="p-2">{v}</td>)}
-            </tr>
-          ))}</tbody>
-        </table>
-      </div>
-      {!rows.length && <p className="text-sm text-muted">No signals yet. They appear when all entry conditions are met.</p>}
-    </Panel>
+    <>
+      <div className="flex gap-2">{["Semua", "BUY", "SELL"].map((x) => (
+        <button key={x} onClick={() => setFilter(x)} className={`tile text-sm ${x === filter ? "text-gold" : "text-muted"}`}>{x}</button>
+      ))}</div>
+      {error && <p role="alert" className="text-down">{error}</p>}
+      {!shown.length && <div className="glass p-8 text-center text-sm text-muted">Belum ada signal.</div>}
+      <ul className="space-y-2">{shown.map((r) => (
+        <li key={r.id} className="glass p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p><span className={`mr-3 font-semibold ${r.direction === "BUY" ? "text-up" : "text-down"}`}>{r.direction}</span>{r.entry}</p>
+            <p className="text-xs text-muted">{local(r.created_at)}</p>
+          </div>
+          <p className="mt-1 text-sm text-muted">SL {r.sl} · TP {r.tp1} / {r.tp2} / {r.tp3}</p>
+          <p className="mt-2 text-xs"><span className="rounded-full bg-white/10 px-2 py-1 uppercase">{r.status}</span><span className="ml-2 text-muted">TP kena {r.tp_hit} · Skor {r.score} · {r.reason.split("|")[0]}</span></p>
+        </li>
+      ))}</ul>
+    </>
   );
 }
 
 function Performance() {
   const signals = useRows("trading_signals?order=created_at.asc&limit=1000").rows;
   const results = useRows("signal_results?order=closed_at.asc&limit=1000").rows.filter((r) => r.r !== null);
-  const waits = useRows("market_analysis?direction=eq.WAIT&select=id&order=id.desc&limit=1000").rows.length;
   let total = 0, peak = 0, dd = 0;
   for (const r of results) { total += Number(r.r); peak = Math.max(peak, total); dd = Math.max(dd, peak - total); }
   const n = results.length, wins = results.filter((r) => r.r > 0).length;
   const count = (f: (s: any) => boolean) => String(signals.filter(f).length);
-  const group = (name: string) => {
+  const group = (name: string): [string, string] => {
     const ids = new Set(signals.filter((s) => s.reason.startsWith(name)).map((s) => s.id));
     const rs = results.filter((r) => ids.has(r.signal_id));
-    return `${rs.length} closed, ${rs.reduce((a, r) => a + Number(r.r), 0).toFixed(2)}R`;
+    return [name, rs.length ? `${rs.length} trade, ${rs.reduce((a, r) => a + Number(r.r), 0).toFixed(2)}R` : "—"];
   };
+  const cards = [["Jumlah hasil", `${total.toFixed(2)}R`], ["Win rate", n ? `${((wins / n) * 100).toFixed(1)}%` : "—"], ["Trade selesai", String(n)], ["Drawdown maks", `${dd.toFixed(2)}R`]];
   return (
-    <div className="grid gap-4 md:grid-cols-2">
-      <Panel title="Signals"><Rows rows={[["Total", String(signals.length)], ["BUY", count((s) => s.direction === "BUY")], ["SELL", count((s) => s.direction === "SELL")],
-        ["WAIT analyses (max 1000)", String(waits)], ["TP1 reached", count((s) => s.tp_hit >= 1)], ["TP2 reached", count((s) => s.tp_hit >= 2)], ["TP3 reached", count((s) => s.tp_hit >= 3)],
-        ["Stop loss", count((s) => s.status === "sl")], ["Expired", count((s) => s.status === "expired")], ["Invalidated", count((s) => s.status === "invalidated")], ["Ambiguous (excluded)", count((s) => s.status === "ambiguous")]]} /></Panel>
-      <Panel title="Results (spread included)" note="R = multiple of risk"><Rows rows={[["Closed trades", String(n)], ["Win rate", n ? `${(wins / n * 100).toFixed(1)}%` : "—"],
-        ["Loss rate", n ? `${((n - wins) / n * 100).toFixed(1)}%` : "—"], ["Average outcome", n ? `${(total / n).toFixed(2)}R` : "—"], ["Maximum drawdown", `${dd.toFixed(2)}R`],
-        ["Average target 1", signals.length ? `1:${(signals.reduce((a, s) => a + Number(s.rr), 0) / signals.length).toFixed(1)}` : "—"],
-        ...["Break pullback M5", "Break pullback M15", "Liquidity sweep", "Order block", "FVG retest", "Previous day sweep", "EMA pullback", "OTE fib H4", "OTE fib H1"].map((x) => [x, group(x)] as [string, string])]} /></Panel>
-    </div>
+    <>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{cards.map(([k, v]) => (
+        <div key={k} className="glass p-4"><p className="text-xs text-muted">{k}</p><p className="mt-1 text-2xl font-semibold">{v}</p></div>
+      ))}</div>
+      <div className="grid gap-4 md:grid-cols-2">
+        <Panel title="Signal"><Rows rows={[["Jumlah", String(signals.length)], ["BUY", count((s) => s.direction === "BUY")], ["SELL", count((s) => s.direction === "SELL")],
+          ["TP1 kena", count((s) => s.tp_hit >= 1)], ["TP2 kena", count((s) => s.tp_hit >= 2)], ["TP3 kena", count((s) => s.tp_hit >= 3)], ["Stop loss", count((s) => s.status === "sl")],
+          ["Tamat tempoh", count((s) => s.status === "expired")], ["Terbatal", count((s) => s.status === "invalidated")], ["Kabur (tidak dikira)", count((s) => s.status === "ambiguous")]]} /></Panel>
+        <Panel title="Ikut strategi"><Rows rows={["Break pullback M5", "Break pullback M15", "Liquidity sweep", "Order block", "FVG retest", "Previous day sweep", "EMA pullback", "OTE fib H4", "OTE fib H1"].map(group)} /></Panel>
+      </div>
+    </>
   );
 }
-
-import Tools from "./Tools";
 
 export const views: Record<string, [string, () => JSX.Element]> = {
   chart: ["Chart", ChartPage], history: ["History", History], performance: ["Performance", Performance], settings: ["Settings", Settings], tools: ["Tools", Tools],

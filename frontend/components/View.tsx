@@ -1,11 +1,17 @@
 "use client";
 import { views } from "./Views";
+import Title from "./Title";
+
+const notes: Record<string, string> = {
+  chart: "Harga live dan paras signal", history: "Semua signal yang dijana", performance: "Keputusan sebenar, spread termasuk",
+  tools: "Berita, kalkulator lot dan sesi", settings: "Strategi, risiko dan automasi",
+};
 
 export default function View({ section }: { section: string }) {
   const [title, Body] = views[section];
   return (
-    <div className="mx-auto max-w-7xl space-y-4">
-      <h1 className="text-2xl font-semibold">{title}</h1>
+    <div className="space-y-4">
+      <Title title={title} note={notes[section] ?? ""} />
       <Body />
     </div>
   );
