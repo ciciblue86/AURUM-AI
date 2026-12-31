@@ -27,3 +27,7 @@ export async function rpc(name: string, body: object = {}) {
   if (!r.ok) throw new Error(`Ralat database ${r.status}`);
   return r.json();
 }
+export async function askAi(pin: string, question: string): Promise<{ answer?: string; error?: string }> {
+  const r = await fetch(URL.replace("/rest/v1/", "/functions/v1/ai"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin, question }) });
+  return r.json();
+}

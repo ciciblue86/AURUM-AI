@@ -3,7 +3,7 @@ import { views } from "./Views";
 import Title from "./Title";
 
 const notes: Record<string, string> = {
-  chart: "Harga live dan paras signal", history: "Semua signal yang dijana", performance: "Keputusan sebenar, spread termasuk",
+  ai: "Tanya AI tentang pasaran dan signal", chart: "Harga live dan paras signal", history: "Semua signal yang dijana", performance: "Keputusan sebenar, spread termasuk",
   tools: "Berita, kalkulator lot dan sesi", settings: "Strategi, risiko dan automasi",
 };
 

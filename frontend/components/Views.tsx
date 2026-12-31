@@ -5,6 +5,7 @@ import { Panel, Rows } from "./ui";
 import { useRows, local, fresh } from "@/lib/data";
 import Settings from "./SettingsForm";
 import Tools from "./Tools";
+import AiChat from "./AiChat";
 
 function Chart() {
   const [tf, setTf] = useState("M15");
@@ -125,5 +126,5 @@ function Performance() {
 }
 
 export const views: Record<string, [string, () => JSX.Element]> = {
-  chart: ["Chart", ChartPage], history: ["History", History], performance: ["Performance", Performance], settings: ["Settings", Settings], tools: ["Tools", Tools],
+  chart: ["Chart", ChartPage], history: ["History", History], performance: ["Performance", Performance], settings: ["Settings", Settings], tools: ["Tools", Tools], ai: ["AI Analyst", AiChat],
 };
